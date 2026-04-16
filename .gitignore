@@ -1,0 +1,6 @@
+# Audio assets (managed outside of git due to size)
+tracks/
+
+# OS
+Thumbs.db
+.DS_Store

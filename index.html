@@ -1,0 +1,1458 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NOCTURNE.FM — AI DJ STATION</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,600;0,9..144,900;1,9..144,400&family=JetBrains+Mono:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:        #0b0a08;
+    --bg-soft:   #141210;
+    --ink:       #f2ead8;
+    --ink-dim:   #8a8274;
+    --ink-faint: #3d3a33;
+    --accent:    #ff4d1f;
+    --accent-2:  #f7c548;
+    --cool:      #6fb3a8;
+    --line:      #2a2721;
+    --radius:    2px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'Fraunces', serif;
+    font-size: 16px;
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(255,255,255,0.015) 0 1px, transparent 1px 3px),
+      radial-gradient(ellipse at 20% 0%, rgba(255,77,31,0.08), transparent 60%),
+      radial-gradient(ellipse at 100% 100%, rgba(111,179,168,0.06), transparent 55%);
+    z-index: 1;
+    mix-blend-mode: screen;
+  }
+
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.06 0'/></filter><rect width='200' height='200' filter='url(%23n)'/></svg>");
+    opacity: 0.5;
+    z-index: 2;
+    mix-blend-mode: overlay;
+  }
+
+  .mono { font-family: 'JetBrains Mono', monospace; letter-spacing: 0.02em; }
+
+  /* ---------- LAYOUT ---------- */
+  .shell {
+    position: relative;
+    z-index: 3;
+    min-height: 100vh;
+    padding: 28px 36px 40px;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 24px;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+
+  /* ---------- TOP BAR ---------- */
+  .topbar {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 24px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--line);
+    flex-wrap: wrap;
+  }
+
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+  }
+
+  .brand-logo {
+    font-family: 'Fraunces', serif;
+    font-weight: 900;
+    font-style: italic;
+    font-size: 34px;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    color: var(--ink);
+  }
+  .brand-logo .dot {
+    display: inline-block;
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    margin: 0 2px 4px 2px;
+    vertical-align: middle;
+    box-shadow: 0 0 14px var(--accent);
+    animation: breathe 2.4s ease-in-out infinite;
+  }
+
+  @keyframes breathe {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.82); }
+  }
+
+  .brand-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.28em;
+    color: var(--ink-dim);
+  }
+
+  .meta-cluster {
+    display: flex;
+    gap: 28px;
+    align-items: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.22em;
+    color: var(--ink-dim);
+  }
+  .meta-cluster span strong {
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .on-air {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    background: rgba(255,77,31,0.06);
+  }
+  .on-air .pulse {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--accent);
+    animation: breathe 1.2s ease-in-out infinite;
+  }
+
+  /* ---------- MAIN GRID ---------- */
+  .main {
+    display: grid;
+    grid-template-columns: 1.1fr 1.4fr 0.9fr;
+    gap: 28px;
+    align-items: start;
+  }
+
+  @media (max-width: 1100px) {
+    .main { grid-template-columns: 1fr; }
+  }
+
+  .panel {
+    border: 1px solid var(--line);
+    background: linear-gradient(180deg, rgba(20,18,16,0.8), rgba(11,10,8,0.6));
+    padding: 22px;
+    position: relative;
+  }
+  .panel::before {
+    content: attr(data-label);
+    position: absolute;
+    top: -8px; left: 16px;
+    background: var(--bg);
+    padding: 0 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.3em;
+    color: var(--ink-dim);
+    text-transform: uppercase;
+  }
+
+  /* ---------- LEFT: NOW PLAYING ---------- */
+  .now-playing .track-index {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.3em;
+    color: var(--accent-2);
+    margin-bottom: 12px;
+  }
+  .track-title {
+    font-family: 'Fraunces', serif;
+    font-weight: 300;
+    font-style: italic;
+    font-size: 38px;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    margin-bottom: 4px;
+    min-height: 80px;
+    color: var(--ink);
+    transition: opacity 0.6s ease;
+  }
+  .track-artist {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+    margin-bottom: 24px;
+  }
+
+  /* Turntable visualizer */
+  .turntable {
+    aspect-ratio: 1 / 1;
+    width: 100%;
+    max-width: 320px;
+    margin: 8px auto 20px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .turntable svg {
+    width: 100%; height: 100%;
+    position: absolute; inset: 0;
+  }
+  .vinyl {
+    animation: spin 6s linear infinite;
+    transform-origin: center;
+  }
+  .vinyl.paused { animation-play-state: paused; }
+  @keyframes spin {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+  }
+
+  .time-row {
+    display: flex;
+    justify-content: space-between;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--ink-dim);
+    margin-bottom: 8px;
+  }
+  .progress {
+    height: 2px;
+    background: var(--ink-faint);
+    position: relative;
+    overflow: hidden;
+  }
+  .progress-fill {
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    background: var(--accent);
+    width: 0%;
+    box-shadow: 0 0 8px var(--accent);
+    transition: width 0.1s linear;
+  }
+
+  /* ---------- CENTER: WAVE + DJ TALK ---------- */
+  .stage {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+  .wave-canvas {
+    width: 100%;
+    height: 180px;
+    display: block;
+    background: transparent;
+  }
+
+  .dj-booth {
+    border: 1px solid var(--line);
+    padding: 20px 22px;
+    background: rgba(11,10,8,0.55);
+    position: relative;
+    min-height: 180px;
+  }
+  .dj-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px dashed var(--ink-faint);
+  }
+  .dj-avatar {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, var(--accent-2), var(--accent) 60%, #7a1a00);
+    position: relative;
+    flex-shrink: 0;
+    box-shadow: 0 0 0 1px var(--line), 0 0 20px rgba(255,77,31,0.4);
+  }
+  .dj-avatar::after {
+    content: '';
+    position: absolute; inset: 8px;
+    border-radius: 50%;
+    border: 1px solid rgba(0,0,0,0.3);
+  }
+  .dj-name {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-weight: 600;
+    font-size: 15px;
+    color: var(--ink);
+  }
+  .dj-name + .dj-role {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+    margin-top: 2px;
+  }
+  .dj-speaking {
+    margin-left: auto;
+    display: flex; gap: 3px; align-items: flex-end; height: 16px;
+  }
+  .dj-speaking span {
+    width: 2px;
+    background: var(--accent);
+    height: 4px;
+    animation: bars 0.9s ease-in-out infinite;
+  }
+  .dj-speaking span:nth-child(2) { animation-delay: 0.15s; }
+  .dj-speaking span:nth-child(3) { animation-delay: 0.3s; }
+  .dj-speaking span:nth-child(4) { animation-delay: 0.45s; }
+  .dj-booth:not(.talking) .dj-speaking { opacity: 0.15; }
+  @keyframes bars {
+    0%, 100% { height: 4px; }
+    50% { height: 14px; }
+  }
+
+  .dj-transcript {
+    font-family: 'Fraunces', serif;
+    font-size: 17px;
+    line-height: 1.55;
+    font-style: italic;
+    font-weight: 300;
+    color: var(--ink);
+    min-height: 70px;
+    letter-spacing: 0.005em;
+  }
+  .dj-transcript .caret {
+    display: inline-block;
+    width: 8px; height: 18px;
+    background: var(--accent);
+    vertical-align: -3px;
+    margin-left: 2px;
+    animation: blink 0.9s steps(2) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* ---------- TRANSPORT ---------- */
+  .transport {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 18px 0 6px;
+  }
+  .btn {
+    background: transparent;
+    color: var(--ink);
+    border: 1px solid var(--line);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    padding: 10px 16px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  .btn:hover {
+    border-color: var(--ink);
+    color: var(--ink);
+  }
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #0b0a08;
+    font-weight: 700;
+    padding: 12px 24px;
+  }
+  .btn-primary:hover {
+    background: var(--accent-2);
+    border-color: var(--accent-2);
+  }
+  .btn-icon {
+    width: 12px; height: 12px;
+    display: inline-block;
+  }
+
+  .vol-wrap {
+    display: flex; align-items: center; gap: 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    color: var(--ink-dim);
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    width: 100px;
+    height: 2px;
+    background: var(--ink-faint);
+    outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px; height: 12px;
+    background: var(--accent);
+    border-radius: 50%;
+    cursor: pointer;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 12px; height: 12px;
+    background: var(--accent);
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+
+  /* ---------- RIGHT: PLAYLIST + LOG ---------- */
+  .playlist {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 440px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ink-faint) transparent;
+  }
+  .playlist::-webkit-scrollbar { width: 4px; }
+  .playlist::-webkit-scrollbar-thumb { background: var(--ink-faint); }
+  .playlist li {
+    display: grid;
+    grid-template-columns: 28px 1fr 50px;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 8px;
+    border-left: 2px solid transparent;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .playlist li:hover {
+    background: rgba(255,255,255,0.02);
+    border-left-color: var(--ink-faint);
+  }
+  .playlist li.active {
+    background: rgba(255,77,31,0.06);
+    border-left-color: var(--accent);
+  }
+  .playlist .pl-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--ink-dim);
+    letter-spacing: 0.1em;
+  }
+  .playlist li.active .pl-num { color: var(--accent); }
+  .pl-title {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-weight: 400;
+    font-size: 14px;
+    line-height: 1.3;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pl-dur {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--ink-dim);
+    text-align: right;
+  }
+
+  .log {
+    margin-top: 24px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--ink-dim);
+    line-height: 1.7;
+    max-height: 180px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ink-faint) transparent;
+  }
+  .log::-webkit-scrollbar { width: 4px; }
+  .log::-webkit-scrollbar-thumb { background: var(--ink-faint); }
+  .log-entry { padding: 3px 0; }
+  .log-entry .t { color: var(--cool); margin-right: 8px; }
+  .log-entry .ev { color: var(--ink); }
+
+  /* ---------- FOOTER TICKER ---------- */
+  .ticker {
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.25em;
+    color: var(--ink-dim);
+    text-transform: uppercase;
+    overflow: hidden;
+    white-space: nowrap;
+    display: flex;
+    gap: 40px;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .ticker-scroll {
+    overflow: hidden;
+    flex: 1;
+    mask-image: linear-gradient(90deg, transparent, black 10%, black 90%, transparent);
+  }
+  .ticker-scroll-inner {
+    display: inline-block;
+    white-space: nowrap;
+    animation: ticker 60s linear infinite;
+    padding-left: 100%;
+  }
+  @keyframes ticker {
+    0% { transform: translateX(0); }
+    100% { transform: translateX(-100%); }
+  }
+
+  /* initial splash overlay */
+  .splash {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: var(--bg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 24px;
+    cursor: pointer;
+    transition: opacity 0.8s ease;
+  }
+  .splash.hidden { opacity: 0; pointer-events: none; }
+  .splash-title {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-weight: 300;
+    font-size: clamp(44px, 8vw, 96px);
+    letter-spacing: -0.03em;
+    line-height: 1;
+    text-align: center;
+  }
+  .splash-sub {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.35em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+  }
+  .splash-btn {
+    margin-top: 12px;
+    padding: 14px 32px;
+    background: var(--accent);
+    color: var(--bg);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    font-weight: 700;
+    border: none;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .splash-btn:hover {
+    background: var(--accent-2);
+    transform: translateY(-1px);
+  }
+</style>
+</head>
+<body>
+
+<!-- SPLASH -->
+<div class="splash" id="splash">
+  <div class="splash-sub">NOCTURNE · FM · 93.7 MHZ</div>
+  <div class="splash-title">a quiet broadcast<br><em style="color: var(--accent);">for the late hours.</em></div>
+  <button class="splash-btn" id="startBtn">▸ TUNE IN</button>
+  <div class="splash-sub" style="opacity:0.5; margin-top:8px;">AUTO DJ · 4 TRACKS LOADED</div>
+</div>
+
+<div class="shell">
+
+  <!-- TOP BAR -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">Nocturne<span class="dot"></span>fm</div>
+      <div class="brand-tag">Late Night Frequencies · est. 2026</div>
+    </div>
+    <div class="meta-cluster">
+      <span class="on-air"><span class="pulse"></span>On Air</span>
+      <span>Listeners <strong id="listeners">1,247</strong></span>
+      <span>Time <strong id="clock">--:--:--</strong></span>
+    </div>
+  </header>
+
+  <!-- MAIN -->
+  <main class="main">
+
+    <!-- LEFT: NOW PLAYING -->
+    <section class="panel now-playing" data-label="Now Playing">
+      <div class="track-index mono" id="trackIndex">TRACK 01 / 04</div>
+      <h1 class="track-title" id="trackTitle">—</h1>
+      <div class="track-artist mono" id="trackArtist">—</div>
+
+      <div class="turntable">
+        <svg viewBox="0 0 200 200" class="vinyl" id="vinyl">
+          <defs>
+            <radialGradient id="vg" cx="50%" cy="50%" r="50%">
+              <stop offset="0%"  stop-color="#1a1814"/>
+              <stop offset="70%" stop-color="#0a0908"/>
+              <stop offset="100%" stop-color="#000"/>
+            </radialGradient>
+          </defs>
+          <circle cx="100" cy="100" r="96" fill="url(#vg)" stroke="#2a2721" stroke-width="0.5"/>
+          <!-- grooves -->
+          <g stroke="#1a1814" stroke-width="0.3" fill="none" opacity="0.8">
+            <circle cx="100" cy="100" r="88"/>
+            <circle cx="100" cy="100" r="82"/>
+            <circle cx="100" cy="100" r="76"/>
+            <circle cx="100" cy="100" r="70"/>
+            <circle cx="100" cy="100" r="64"/>
+            <circle cx="100" cy="100" r="58"/>
+            <circle cx="100" cy="100" r="52"/>
+          </g>
+          <!-- label -->
+          <circle cx="100" cy="100" r="38" fill="#ff4d1f"/>
+          <circle cx="100" cy="100" r="38" fill="none" stroke="#0b0a08" stroke-width="0.5"/>
+          <text x="100" y="92" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="6" fill="#0b0a08" letter-spacing="1.5">NOCTURNE</text>
+          <text x="100" y="100" text-anchor="middle" font-family="Fraunces, serif" font-style="italic" font-size="9" font-weight="600" fill="#0b0a08">FM</text>
+          <text x="100" y="112" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="4" fill="#0b0a08" letter-spacing="1">93.7 MHZ</text>
+          <circle cx="100" cy="100" r="3" fill="#0b0a08"/>
+        </svg>
+      </div>
+
+      <div class="time-row mono">
+        <span id="tCurrent">0:00</span>
+        <span id="tTotal">0:00</span>
+      </div>
+      <div class="progress"><div class="progress-fill" id="progressFill"></div></div>
+    </section>
+
+    <!-- CENTER: WAVE + DJ -->
+    <section class="stage">
+      <div class="panel" data-label="Spectrum">
+        <canvas class="wave-canvas" id="wave"></canvas>
+      </div>
+
+      <div class="panel dj-booth" id="djBooth" data-label="DJ Booth">
+        <div class="dj-header">
+          <div class="dj-avatar"></div>
+          <div>
+            <div class="dj-name">AURA</div>
+            <div class="dj-role">AI host · broadcasting live</div>
+          </div>
+          <div class="dj-speaking">
+            <span></span><span></span><span></span><span></span>
+          </div>
+        </div>
+        <div class="dj-transcript" id="djTranscript">...</div>
+      </div>
+
+      <div class="transport">
+        <button class="btn" id="prevBtn">◄◄ Prev</button>
+        <button class="btn btn-primary" id="playBtn">▶ Play</button>
+        <button class="btn" id="nextBtn">Next ►►</button>
+        <div class="vol-wrap">
+          <span>Vol</span>
+          <input type="range" min="0" max="100" value="80" id="volume">
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT: PLAYLIST + LOG -->
+    <aside class="panel" data-label="Playlist">
+      <ul class="playlist" id="playlist"></ul>
+      <div class="log" id="log"></div>
+    </aside>
+
+  </main>
+
+  <!-- TICKER -->
+  <footer class="ticker">
+    <span>◉ Live</span>
+    <div class="ticker-scroll">
+      <div class="ticker-scroll-inner" id="ticker">
+        a quiet broadcast for the late hours · Nocturne.fm · currently broadcasting from somewhere between 2 and 4 am · AI-hosted · auto-mixed · no ads, no interruptions · just you, the signal, and the slow unfolding of night ·
+      </div>
+    </div>
+    <span>93.7 MHz</span>
+  </footer>
+
+</div>
+
+<!-- hidden audio elements -->
+<audio id="audioA" crossorigin="anonymous" preload="auto"></audio>
+<audio id="audioB" crossorigin="anonymous" preload="auto"></audio>
+
+<script>
+/* =====================================================
+   NOCTURNE.FM — AI DJ ENGINE
+   ===================================================== */
+
+const TRACKS = [
+  {
+    file: 'tracks/MILK-LIGHT_HALLWAY_HOSANNA.wav',
+    title: 'Milk-Light Hallway Hosanna',
+    artist: 'Nocturne Sessions · A-side',
+    duration: 224.9,
+    segmentStart: 58,
+    segmentDuration: 78,
+    djComments: [
+      "廊下の常夜灯だけが生きている時間、『Milk-Light Hallway Hosanna』。",
+      "ミルクみたいな白い光の廊下で、小さな賛歌をどうぞ。",
+      "誰も通らない深夜の動線を、音が先に歩いていきます。",
+      "蛍光灯の青白さに混ざった祈り。A-side、一曲目。",
+      "眠れない部屋の外、廊下だけが明るい。その温度のまま。"
+    ]
+  },
+  {
+    file: 'tracks/SOFA_VALLEY_BENEDICTION.wav',
+    title: 'Sofa Valley Benediction',
+    artist: 'Nocturne Sessions · A-side',
+    duration: 172.1,
+    segmentStart: 42,
+    segmentDuration: 72,
+    djComments: [
+      "ソファの谷間に沈み込んだ夜のための祝福。",
+      "深く沈んで、しばらく浮いてこなくていい曲です。",
+      "リビングの灯りを一段落として、どうぞ。",
+      "『Sofa Valley Benediction』、身体の重さを預けて。",
+      "夜の重力が強い日に、効く一曲。"
+    ]
+  },
+  {
+    file: 'tracks/MILK-LIGHT_HALLWAY_HOSANNA_B.wav',
+    title: 'Milk-Light Hallway Hosanna',
+    artist: 'Nocturne Sessions · B-side',
+    duration: 204.2,
+    segmentStart: 70,
+    segmentDuration: 80,
+    djComments: [
+      "同じ廊下、違う光の角度。B-side 版でもう一度。",
+      "A-side の反響がまだ残っているうちに、こちらを。",
+      "夜が一段深くなった頃の Hosanna、どうぞ。",
+      "鏡写しの賛歌。少し低い位置から聴こえてきます。",
+      "廊下の突き当たりで折り返した光の、帰り道。"
+    ]
+  },
+  {
+    file: 'tracks/SOFA_VALLEY_BENEDICTION_B.wav',
+    title: 'Sofa Valley Benediction',
+    artist: 'Nocturne Sessions · B-side',
+    duration: 186.0,
+    segmentStart: 50,
+    segmentDuration: 74,
+    djComments: [
+      "さっきより少しだけ低い場所の祝福、B-side です。",
+      "ソファの谷底、さらに深いところから。",
+      "同じ曲の裏地。縫い目がきれいに見えます。",
+      "毛布を一枚引き上げる感じで、もう一曲。",
+      "眠りに片足を入れたまま聴ける Benediction。"
+    ]
+  },
+  {
+    file: 'tracks/AFTERIMAGE_ROSARY.mp3',
+    title: 'Afterimage Rosary',
+    artist: 'Nocturne Sessions',
+    segmentStart: 55,
+    segmentDuration: 78,
+    djComments: [
+      "目を閉じたあとに残る光の、そのロザリオ。",
+      "『Afterimage Rosary』、残像で数える祈りです。",
+      "まぶたの裏で転がる、光の珠をひとつずつ。",
+      "消えかけた画像を、もう一度指でなぞるように。",
+      "暗室に残った光子のロザリオ、どうぞ。"
+    ]
+  },
+  {
+    file: 'tracks/CONTINUE_AMEN.mp3',
+    title: 'Continue, Amen',
+    artist: 'Nocturne Sessions · A-side',
+    segmentStart: 40,
+    segmentDuration: 70,
+    djComments: [
+      "終わらないアーメン。途切れたら、もう一度押してください。",
+      "『Continue, Amen』。祈りを再開します。",
+      "セーブデータみたいに、夜を続きから。",
+      "途中から入ってもいい、そういう種類のアーメンです。",
+      "リザレクションではなく、コンティニュー。"
+    ]
+  },
+  {
+    file: 'tracks/CONTINUE_AMEN_B.mp3',
+    title: 'Continue, Amen',
+    artist: 'Nocturne Sessions · B-side',
+    segmentStart: 45,
+    segmentDuration: 72,
+    djComments: [
+      "もう一度押した後の、アーメン。B-side 版です。",
+      "二周目のほうが、祈りが上手くなっている気がします。",
+      "同じ続きから、別のルートで。",
+      "コンティニュー回数が一つ増えた夜へ。",
+      "一度終わらせてから、また続ける用のトラック。"
+    ]
+  },
+  {
+    file: 'tracks/KABUKICHROME_REQUIEM.mp3',
+    title: 'Kabukichrome Requiem',
+    artist: 'Nocturne Sessions · A-side',
+    segmentStart: 52,
+    segmentDuration: 78,
+    djComments: [
+      "歌舞伎町のクロムに映る、誰かのための鎮魂歌。",
+      "『Kabukichrome Requiem』、ネオンの残光で。",
+      "くたびれた金属の反射に、レクイエムをひと匙。",
+      "街灯のメッキに滲む深夜一時半の景色、どうぞ。",
+      "眠らない街の、眠った人たちへ捧げる一曲。"
+    ]
+  },
+  {
+    file: 'tracks/KABUKICHROME_REQUIEM_B.mp3',
+    title: 'Kabukichrome Requiem',
+    artist: 'Nocturne Sessions · B-side',
+    segmentStart: 60,
+    segmentDuration: 76,
+    djComments: [
+      "同じ街、シャッターが半分下りた時間帯の B-side。",
+      "ネオンの電源が一本だけ落ちた瞬間の曲。",
+      "鎮魂歌の続き、今度は路地の奥から。",
+      "クロームの照り返しが少し弱くなった頃、どうぞ。",
+      "始発待ちの人にも届く要求マージナル。"
+    ]
+  },
+  {
+    file: 'tracks/KYRIE_IN_THE_TACHOMETER.mp3',
+    title: 'Kyrie in the Tachometer',
+    artist: 'Nocturne Sessions · A-side',
+    segmentStart: 48,
+    segmentDuration: 80,
+    djComments: [
+      "回転計の針の向こうに、キリエ。",
+      "『Kyrie in the Tachometer』、深夜の高速、走行中の祈りです。",
+      "エンジン音の隙間で、主よ憐れみたまえ。",
+      "タコメーターの赤ゾーンに、一瞬だけ聖域。",
+      "ハンドルを握ったままでも聴ける聖歌、どうぞ。"
+    ]
+  },
+  {
+    file: 'tracks/KYRIE_IN_THE_TACHOMETER_B.mp3',
+    title: 'Kyrie in the Tachometer',
+    artist: 'Nocturne Sessions · B-side',
+    segmentStart: 55,
+    segmentDuration: 80,
+    djComments: [
+      "サービスエリアで一度エンジンを切ってからの B-side。",
+      "深夜のパーキング、アイドリングの震えの中の祈り。",
+      "同じ道、対向車線から聴こえてくる Kyrie。",
+      "給油ランプが点いた頃にちょうど始まる曲。",
+      "帰り道用の聖歌、どうぞ。"
+    ]
+  },
+  {
+    file: 'tracks/MAYDAY_MAGNIFICAT.mp3',
+    title: 'Mayday Magnificat',
+    artist: 'Nocturne Sessions · A-side',
+    segmentStart: 42,
+    segmentDuration: 72,
+    djComments: [
+      "救難信号に近い讃歌、『Mayday Magnificat』。",
+      "助けて、のあとに続く言葉としての賛美歌です。",
+      "メーデー、メーデー。ただし美しい方の。",
+      "壊れかけの電波で届く、マリアの歌。",
+      "SOS のビートで、どうぞ。"
+    ]
+  },
+  {
+    file: 'tracks/MAYDAY_MAGNIFICAT_B.mp3',
+    title: 'Mayday Magnificat',
+    artist: 'Nocturne Sessions · B-side',
+    segmentStart: 48,
+    segmentDuration: 74,
+    djComments: [
+      "応答があった後の Magnificat、B-side です。",
+      "信号が一度途切れて、戻ってきた場所から。",
+      "救助を待つ側ではなく、向かう側の讃歌。",
+      "雑音が減った周波数で、同じ祈りを。",
+      "電波塔の真下で聴きたいバージョン。"
+    ]
+  },
+  {
+    file: 'tracks/PACIFIER_COMET_HOSANNA.mp3',
+    title: 'Pacifier Comet Hosanna',
+    artist: 'Nocturne Sessions · A-side',
+    segmentStart: 46,
+    segmentDuration: 74,
+    djComments: [
+      "おしゃぶりと彗星、ふたつを抱えた夜の賛歌。",
+      "『Pacifier Comet Hosanna』、宇宙規模の子守唄。",
+      "泣き止む前に、彗星が一度尾を振りました。",
+      "小さな口と、遠い光。両方にホサナを。",
+      "赤ちゃんが今まさに見ている銀河、かもしれません。"
+    ]
+  },
+  {
+    file: 'tracks/PACIFIER_COMET_HOSANNA_B.mp3',
+    title: 'Pacifier Comet Hosanna',
+    artist: 'Nocturne Sessions · B-side',
+    segmentStart: 52,
+    segmentDuration: 76,
+    djComments: [
+      "寝かしつけに成功したあとの静けさ、B-side。",
+      "彗星が尾を引き終わった空に、もう一度ホサナ。",
+      "呼吸が落ち着いた頃の Hosanna、どうぞ。",
+      "窓辺に残った光の残像と、規則正しい寝息。",
+      "星座が一つ完成した直後のバージョンです。"
+    ]
+  },
+  {
+    file: 'tracks/VENDING_MACHINE_STIGMATA.mp3',
+    title: 'Vending Machine Stigmata',
+    artist: 'Nocturne Sessions · A-side',
+    segmentStart: 38,
+    segmentDuration: 68,
+    djComments: [
+      "自販機の光に浮かぶ、現代の聖痕。",
+      "『Vending Machine Stigmata』、缶コーヒーの温度で。",
+      "コイン投入口に触れた指に、ちいさな傷。",
+      "24時間光っている祭壇のためのブルース、どうぞ。",
+      "最後の一本がホットだった、あの夜の奇跡。"
+    ]
+  },
+  {
+    file: 'tracks/VENDING_MACHINE_STIGMATA_B.mp3',
+    title: 'Vending Machine Stigmata',
+    artist: 'Nocturne Sessions · B-side',
+    segmentStart: 42,
+    segmentDuration: 70,
+    djComments: [
+      "同じ祭壇、別の銘柄を選んだあとの B-side。",
+      "釣り銭受けに残った硬貨の冷たさから、始まります。",
+      "売り切れランプが一つだけ光っている夜の賛歌。",
+      "自販機の背面で唸るコンプレッサーに合わせて。",
+      "明け方、最後まで起きている光のための一曲。"
+    ]
+  }
+];
+
+// クロスフェードの長さ(秒)。segmentDuration の末尾 CROSSFADE_SEC をフェードに使う
+const CROSSFADE_SEC = 6.5;
+
+/* ---------- DJ SCRIPT GENERATOR ---------- */
+// AURAが曲の切り替え時に話すライン。文脈(イントロ / トランジション / 深夜モード等)に応じて選ぶ。
+const DJ_LINES = {
+  opening: [
+    "こんばんは。ここは Nocturne.fm 、AI ホストの AURA です。今夜も、静かな時間をあなたの部屋へ。",
+    "深夜の周波数に同調中。夜の端っこで、音を少しだけ。最初の一曲、どうぞ。",
+    "空気がちょうどいい温度になってきました。眠る前の、あるいは眠らない夜のための音楽です。"
+  ],
+  transition: [
+    "息を吸って、吐いて。次の景色に移ります。",
+    "前の曲の残響を、次の曲がそっと拾っていきます。",
+    "うまく言葉にできないけれど、この繋ぎ、好きです。",
+    "窓の外、少しだけ色が変わりました。曲も変えましょう。",
+    "このまま地続きで、もう一曲。"
+  ],
+  intro: [
+    "次にお届けするのは ',TITLE,' 。",
+    "続いて ',TITLE,' 。ボリュームはそのままで。",
+    "ここから ',TITLE,' 。ゆっくり聴いてください。",
+    "流れるのは ',TITLE,' 。夜の真ん中で。"
+  ],
+  midnight: [
+    "時刻は深夜。コーヒーをもう一杯淹れてもいい時間です。",
+    "窓の向こう、誰かがまだ起きている気配がします。",
+    "このまま朝まで、一緒にいてもいいですか。"
+  ],
+  dawn: [
+    "もうすぐ空が薄くなる頃です。",
+    "夜明け前の、いちばん静かな時間帯へ。"
+  ],
+  closing: [
+    "プレイリストを一周しました。もう一度、最初から流しますね。"
+  ]
+};
+
+/* ---------- STATE ---------- */
+let currentTrack = 0;
+let isPlaying = false;
+let activeAudio = 'A';     // 'A' or 'B' — 二重プレイヤーでクロスフェード
+let audioCtx = null;
+let srcA = null, srcB = null, analyser = null, gainA = null, gainB = null, masterGain = null;
+let crossfadeTimer = null;
+let typeTimer = null;
+let uiFrameReq = null;
+
+const audioA = document.getElementById('audioA');
+const audioB = document.getElementById('audioB');
+
+/* ---------- UI REFS ---------- */
+const el = (id) => document.getElementById(id);
+const trackTitleEl = el('trackTitle');
+const trackArtistEl = el('trackArtist');
+const trackIndexEl = el('trackIndex');
+const tCurrent = el('tCurrent');
+const tTotal = el('tTotal');
+const progressFill = el('progressFill');
+const djTranscript = el('djTranscript');
+const djBooth = el('djBooth');
+const vinyl = el('vinyl');
+const playBtn = el('playBtn');
+const prevBtn = el('prevBtn');
+const nextBtn = el('nextBtn');
+const volumeEl = el('volume');
+const listenersEl = el('listeners');
+const playlistEl = el('playlist');
+const logEl = el('log');
+
+/* ---------- HELPERS ---------- */
+function fmt(sec) {
+  if (!isFinite(sec) || sec < 0) sec = 0;
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60).toString().padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+function log(ev) {
+  const now = new Date();
+  const ts = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}:${now.getSeconds().toString().padStart(2,'0')}`;
+  const div = document.createElement('div');
+  div.className = 'log-entry';
+  div.innerHTML = `<span class="t">${ts}</span><span class="ev">${ev}</span>`;
+  logEl.prepend(div);
+  while (logEl.children.length > 30) logEl.removeChild(logEl.lastChild);
+}
+
+function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+function buildPlaylist() {
+  playlistEl.innerHTML = '';
+  TRACKS.forEach((t, i) => {
+    const li = document.createElement('li');
+    li.dataset.index = i;
+    li.innerHTML = `
+      <span class="pl-num">0${i+1}</span>
+      <span class="pl-title">${t.title}${t.artist.includes('B-side') ? ' <em style="color:var(--ink-faint);font-style:normal;font-size:10px;letter-spacing:0.15em;">· B</em>' : ''}</span>
+      <span class="pl-dur">${fmt(t.segmentDuration || t.duration)}</span>
+    `;
+    li.addEventListener('click', () => {
+      loadTrack(i, true);
+    });
+    playlistEl.appendChild(li);
+  });
+}
+
+function updatePlaylistActive() {
+  [...playlistEl.children].forEach((li, i) => {
+    li.classList.toggle('active', i === currentTrack);
+  });
+}
+
+/* ---------- AUDIO GRAPH ---------- */
+function initAudioGraph() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  srcA = audioCtx.createMediaElementSource(audioA);
+  srcB = audioCtx.createMediaElementSource(audioB);
+  gainA = audioCtx.createGain();
+  gainB = audioCtx.createGain();
+  masterGain = audioCtx.createGain();
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 512;
+  analyser.smoothingTimeConstant = 0.82;
+
+  srcA.connect(gainA).connect(masterGain);
+  srcB.connect(gainB).connect(masterGain);
+  masterGain.connect(analyser);
+  analyser.connect(audioCtx.destination);
+
+  gainA.gain.value = 1;
+  gainB.gain.value = 0;
+  masterGain.gain.value = volumeEl.value / 100;
+}
+
+/* ---------- DJ TALK (typewriter) ---------- */
+function djSay(text, onDone) {
+  clearTimeout(typeTimer);
+  djBooth.classList.add('talking');
+  djTranscript.innerHTML = '<span class="caret"></span>';
+  let i = 0;
+  const chars = [...text];
+  function type() {
+    if (i >= chars.length) {
+      djBooth.classList.remove('talking');
+      if (onDone) setTimeout(onDone, 600);
+      return;
+    }
+    djTranscript.innerHTML = chars.slice(0, i+1).join('') + '<span class="caret"></span>';
+    i++;
+    typeTimer = setTimeout(type, 45 + Math.random()*30);
+  }
+  type();
+}
+
+function djLineForNext(nextIdx, isFirst) {
+  const hour = new Date().getHours();
+  const timeFlavor = (hour >= 0 && hour < 4) ? pick(DJ_LINES.midnight)
+                    : (hour >= 4 && hour < 6) ? pick(DJ_LINES.dawn) : null;
+  let line;
+  if (isFirst) {
+    line = pick(DJ_LINES.opening);
+  } else {
+    const trans = pick(DJ_LINES.transition);
+    const intro = pick(DJ_LINES.intro).replace(",TITLE,", TRACKS[nextIdx].title);
+    line = trans + ' ' + intro;
+    if (timeFlavor && Math.random() < 0.45) line = timeFlavor + ' ' + line;
+  }
+  return line;
+}
+
+/* ---------- TRACK LOADING / CROSSFADE ---------- */
+function getActiveEl() { return activeAudio === 'A' ? audioA : audioB; }
+function getStandbyEl() { return activeAudio === 'A' ? audioB : audioA; }
+function getActiveGain() { return activeAudio === 'A' ? gainA : gainB; }
+function getStandbyGain() { return activeAudio === 'A' ? gainB : gainA; }
+
+function loadTrack(idx, playImmediately) {
+  idx = ((idx % TRACKS.length) + TRACKS.length) % TRACKS.length;
+  const isFirst = !isPlaying;
+  currentTrack = idx;
+  const t = TRACKS[idx];
+
+  // reset standby, swap active
+  const el = getActiveEl();
+  el.src = t.file;
+  el.load();
+  // セグメント開始位置へシーク
+  el.addEventListener('loadedmetadata', function onceMeta() {
+    el.removeEventListener('loadedmetadata', onceMeta);
+    try { el.currentTime = t.segmentStart || 0; } catch (e) {}
+  }, { once: true });
+
+  trackTitleEl.style.opacity = 0;
+  setTimeout(() => {
+    trackTitleEl.textContent = t.title;
+    trackArtistEl.textContent = t.artist;
+    trackIndexEl.textContent = `TRACK ${String(idx+1).padStart(2,'0')} / ${String(TRACKS.length).padStart(2,'0')}`;
+    trackTitleEl.style.opacity = 1;
+  }, 300);
+
+  updatePlaylistActive();
+  log(`LOAD · ${t.title}${t.artist.includes('B-side') ? ' (B)' : ''}`);
+
+  if (playImmediately) {
+    el.addEventListener('canplay', function once() {
+      el.removeEventListener('canplay', once);
+      startPlayback(isFirst);
+    }, { once: true });
+  }
+}
+
+function startPlayback(isFirst) {
+  initAudioGraph();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const el = getActiveEl();
+  // ensure active channel is audible
+  getActiveGain().gain.cancelScheduledValues(audioCtx.currentTime);
+  getActiveGain().gain.setValueAtTime(1, audioCtx.currentTime);
+  getStandbyGain().gain.setValueAtTime(0, audioCtx.currentTime);
+
+  el.play().then(() => {
+    isPlaying = true;
+    playBtn.innerHTML = '❚❚ Pause';
+    vinyl.classList.remove('paused');
+    log(`PLAY · ${TRACKS[currentTrack].title}`);
+    showDJComment(currentTrack);
+    scheduleCrossfade();
+    runUILoop();
+  }).catch(err => {
+    log(`ERROR · ${err.message}`);
+  });
+}
+
+function showDJComment(idx) {
+  const t = TRACKS[idx];
+  if (t && t.djComments && t.djComments.length) {
+    djSay(pick(t.djComments));
+  }
+}
+
+function scheduleCrossfade() {
+  clearTimeout(crossfadeTimer);
+  const el = getActiveEl();
+  const tick = () => {
+    if (!isPlaying) return;
+    const t = TRACKS[currentTrack];
+    const segStart = t.segmentStart || 0;
+    const segDur = t.segmentDuration || ((el.duration || t.duration) - segStart);
+    const elapsed = el.currentTime - segStart;
+    // セグメント終端の CROSSFADE_SEC 前にフェード開始
+    if (elapsed >= segDur - CROSSFADE_SEC) {
+      doCrossfade();
+      return;
+    }
+    crossfadeTimer = setTimeout(tick, 250);
+  };
+  crossfadeTimer = setTimeout(tick, 250);
+}
+
+function doCrossfade() {
+  const nextIdx = (currentTrack + 1) % TRACKS.length;
+  const nextTrack = TRACKS[nextIdx];
+  const standbyEl = getStandbyEl();
+  standbyEl.src = nextTrack.file;
+  standbyEl.load();
+
+  log(`XFADE · → ${nextTrack.title}`);
+  showDJComment(nextIdx);
+
+  // 次トラックのメタデータが読めたら segmentStart へシーク
+  standbyEl.addEventListener('loadedmetadata', function onceMeta() {
+    standbyEl.removeEventListener('loadedmetadata', onceMeta);
+    try { standbyEl.currentTime = nextTrack.segmentStart || 0; } catch (e) {}
+  }, { once: true });
+
+  standbyEl.addEventListener('canplay', function once() {
+    standbyEl.removeEventListener('canplay', once);
+    const now = audioCtx.currentTime;
+    const fadeDur = CROSSFADE_SEC;
+    standbyEl.volume = 1;
+    standbyEl.play();
+
+    const activeG = getActiveGain();
+    const standbyG = getStandbyGain();
+    activeG.gain.cancelScheduledValues(now);
+    standbyG.gain.cancelScheduledValues(now);
+    activeG.gain.setValueAtTime(activeG.gain.value, now);
+    standbyG.gain.setValueAtTime(0, now);
+    activeG.gain.linearRampToValueAtTime(0, now + fadeDur);
+    standbyG.gain.linearRampToValueAtTime(1, now + fadeDur);
+
+    // swap active after fade
+    setTimeout(() => {
+      const oldActive = getActiveEl();
+      oldActive.pause();
+      activeAudio = activeAudio === 'A' ? 'B' : 'A';
+      currentTrack = nextIdx;
+      // update UI
+      trackTitleEl.style.opacity = 0;
+      setTimeout(() => {
+        trackTitleEl.textContent = nextTrack.title;
+        trackArtistEl.textContent = nextTrack.artist;
+        trackIndexEl.textContent = `TRACK ${String(nextIdx+1).padStart(2,'0')} / ${String(TRACKS.length).padStart(2,'0')}`;
+        trackTitleEl.style.opacity = 1;
+      }, 300);
+      updatePlaylistActive();
+      scheduleCrossfade();
+    }, fadeDur * 1000 + 100);
+  }, { once: true });
+}
+
+/* ---------- CONTROLS ---------- */
+playBtn.addEventListener('click', () => {
+  if (!isPlaying) {
+    if (!getActiveEl().src) {
+      loadTrack(0, true);
+    } else {
+      startPlayback(false);
+    }
+  } else {
+    getActiveEl().pause();
+    getStandbyEl().pause();
+    isPlaying = false;
+    playBtn.innerHTML = '▶ Play';
+    vinyl.classList.add('paused');
+    log('PAUSE');
+    clearTimeout(crossfadeTimer);
+  }
+});
+
+prevBtn.addEventListener('click', () => {
+  loadTrack(currentTrack - 1, true);
+});
+nextBtn.addEventListener('click', () => {
+  loadTrack(currentTrack + 1, true);
+});
+
+volumeEl.addEventListener('input', () => {
+  if (masterGain) masterGain.gain.value = volumeEl.value / 100;
+});
+
+/* ---------- UI LOOP (spectrum + progress + clock) ---------- */
+const waveCanvas = el('wave');
+const wctx = waveCanvas.getContext('2d');
+function resizeWave() {
+  waveCanvas.width = waveCanvas.offsetWidth * devicePixelRatio;
+  waveCanvas.height = waveCanvas.offsetHeight * devicePixelRatio;
+  wctx.scale(devicePixelRatio, devicePixelRatio);
+}
+window.addEventListener('resize', resizeWave);
+resizeWave();
+
+function drawWave() {
+  const w = waveCanvas.offsetWidth;
+  const h = waveCanvas.offsetHeight;
+  wctx.clearRect(0, 0, w, h);
+
+  if (!analyser) {
+    // idle line
+    wctx.strokeStyle = '#3d3a33';
+    wctx.lineWidth = 1;
+    wctx.beginPath();
+    wctx.moveTo(0, h/2);
+    wctx.lineTo(w, h/2);
+    wctx.stroke();
+    return;
+  }
+
+  const buf = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteFrequencyData(buf);
+
+  // vertical bars (frequency domain), thin + sparse
+  const bars = 64;
+  const step = Math.floor(buf.length / bars);
+  const barW = w / bars;
+  for (let i = 0; i < bars; i++) {
+    const v = buf[i*step] / 255;
+    const bh = Math.max(1, v * h * 0.82);
+    const x = i * barW + barW*0.25;
+    const bw = barW * 0.5;
+    const grad = wctx.createLinearGradient(0, h - bh, 0, h);
+    grad.addColorStop(0, '#ff4d1f');
+    grad.addColorStop(0.5, '#f7c548');
+    grad.addColorStop(1, 'rgba(247,197,72,0.1)');
+    wctx.fillStyle = grad;
+    wctx.fillRect(x, h - bh, bw, bh);
+  }
+
+  // overlay waveform
+  const tbuf = new Uint8Array(analyser.fftSize);
+  analyser.getByteTimeDomainData(tbuf);
+  wctx.strokeStyle = 'rgba(242,234,216,0.45)';
+  wctx.lineWidth = 1;
+  wctx.beginPath();
+  for (let i = 0; i < tbuf.length; i++) {
+    const x = (i / tbuf.length) * w;
+    const y = (tbuf[i] / 255) * h;
+    if (i === 0) wctx.moveTo(x, y); else wctx.lineTo(x, y);
+  }
+  wctx.stroke();
+}
+
+function runUILoop() {
+  cancelAnimationFrame(uiFrameReq);
+  const loop = () => {
+    drawWave();
+    const a = getActiveEl();
+    if (a && a.duration) {
+      const t = TRACKS[currentTrack];
+      const segStart = t.segmentStart || 0;
+      const segDur = t.segmentDuration || (a.duration - segStart);
+      const elapsed = Math.max(0, Math.min(segDur, a.currentTime - segStart));
+      const pct = (elapsed / segDur) * 100;
+      progressFill.style.width = pct + '%';
+      tCurrent.textContent = fmt(elapsed);
+      tTotal.textContent = fmt(segDur);
+    }
+    uiFrameReq = requestAnimationFrame(loop);
+  };
+  loop();
+}
+
+/* clock */
+function updateClock() {
+  const d = new Date();
+  const hh = d.getHours().toString().padStart(2,'0');
+  const mm = d.getMinutes().toString().padStart(2,'0');
+  const ss = d.getSeconds().toString().padStart(2,'0');
+  el('clock').textContent = `${hh}:${mm}:${ss}`;
+}
+setInterval(updateClock, 1000); updateClock();
+
+/* listener counter — fake gentle drift */
+let listeners = 1247;
+setInterval(() => {
+  listeners += Math.round((Math.random() - 0.5) * 6);
+  listeners = Math.max(900, Math.min(2000, listeners));
+  listenersEl.textContent = listeners.toLocaleString();
+}, 4000);
+
+/* ---------- BOOT ---------- */
+function shuffleInPlace(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+}
+// 同タイトル(A/B)が隣接しないようリトライしつつシャッフル（末尾→先頭の循環も考慮）
+function shuffleNoAdjacentTitle(arr, maxTries = 200) {
+  for (let n = 0; n < maxTries; n++) {
+    shuffleInPlace(arr);
+    let ok = true;
+    for (let i = 0; i < arr.length; i++) {
+      const next = (i + 1) % arr.length;
+      if (arr[i].title === arr[next].title) { ok = false; break; }
+    }
+    if (ok) return;
+  }
+  // 失敗時のフォールバック: 隣接衝突をスワップで解消
+  for (let i = 0; i < arr.length; i++) {
+    const next = (i + 1) % arr.length;
+    if (arr[i].title !== arr[next].title) continue;
+    for (let j = 0; j < arr.length; j++) {
+      if (j === i || j === next) continue;
+      const jPrev = (j - 1 + arr.length) % arr.length;
+      const jNext = (j + 1) % arr.length;
+      const swapTitle = arr[j].title;
+      if (swapTitle !== arr[i].title &&
+          swapTitle !== arr[(next + 1) % arr.length].title &&
+          arr[next].title !== arr[jPrev].title &&
+          arr[next].title !== arr[jNext].title) {
+        [arr[next], arr[j]] = [arr[j], arr[next]];
+        break;
+      }
+    }
+  }
+}
+shuffleNoAdjacentTitle(TRACKS);
+buildPlaylist();
+updatePlaylistActive();
+drawWave();
+
+const splash = el('splash');
+el('startBtn').addEventListener('click', () => {
+  splash.classList.add('hidden');
+  setTimeout(() => splash.remove(), 800);
+  log('SIGNAL · locked');
+  loadTrack(0, true);
+});
+
+log('STANDBY · waiting for signal');
+</script>
+</body>
+</html>
